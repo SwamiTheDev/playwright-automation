@@ -1,46 +1,70 @@
+// login.spec.js (Playwright)
+// Assumes baseURL is set in playwright.config.js and the Login page is at /login
 import { test, expect } from "@playwright/test";
 
-// testing title section
-test.describe("sample Test", () => {
+const VALID_USER = "user123";
+const VALID_PASS = "123456";
+
+test.describe("Login page", () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto("http://localhost:3000/login");
+    await page.goto("/login");
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
   });
 
-  //fill,clear,press
-  test("Check the values on fields", async ({ page }) => {
-    // username validation
-    await page
-      .getByLabel("Username")
-      .pressSequentially("Swaminathan", { delay: 200 });
-    await expect(page.getByLabel("Username")).toHaveValue("Swaminathan");
-
-    // password Validation
-
-    await page
-      .getByLabel("Password")
-      .pressSequentially("1234556", { delay: 200 });
-    await expect(page.getByLabel("Password")).toHaveValue("1234556");
+  test("shows error when fields are empty", async ({ page }) => {
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Username and password required",
+    );
   });
 
-  // check the checkbox;
-
-  test("Check the checkbox", async ({ page }) => {
-    const newsletter = page.getByLabel("Subscribe to newsletter");
-
-    await expect(newsletter).toBeChecked();
-    await newsletter.uncheck();
-    await expect(newsletter).not.toBeChecked();
-
-    await page.getByLabel("Accept terms").check();
-    await expect(page.getByLabel("Accept terms")).toBeChecked();
+  test("shows error for invalid credentials", async ({ page }) => {
+    await page.getByLabel("Username").fill("wrong");
+    await page.getByLabel("Password", { exact: true }).fill("wrongpass");
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page.getByRole("alert")).toHaveText("Invalid credentials");
   });
 
-  // chekc the radio
+  test("logs in with valid credentials and goes to dashboard", async ({
+    page,
+  }) => {
+    await page.getByLabel("Username").fill(VALID_USER);
+    await page.getByLabel("Password", { exact: true }).fill(VALID_PASS);
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+  });
 
-  test("checked the radio button", async ({ page }) => {
-    await page.getByRole("radio", { name: "Male", exact: true }).check();
-    await expect(
-      page.getByRole("radio", { name: "Male", exact: true }),
-    ).toBeChecked();
+  test("show password checkbox toggles input type", async ({ page }) => {
+    const password = page.getByLabel("Password", { exact: true });
+    await expect(password).toHaveAttribute("type", "password");
+
+    await page.getByLabel("Show password").check();
+    await expect(password).toHaveAttribute("type", "text");
+
+    await page.getByLabel("Show password").uncheck();
+    await expect(password).toHaveAttribute("type", "password");
+  });
+
+  test("remember me saves username for next visit", async ({ page }) => {
+    await page.getByLabel("Username").fill(VALID_USER);
+    await page.getByLabel("Password", { exact: true }).fill(VALID_PASS);
+    await page.getByLabel("Remember me").check();
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/login");
+    await expect(page.getByLabel("Username")).toHaveValue(VALID_USER);
+    await expect(page.getByLabel("Remember me")).toBeChecked();
+  });
+
+  test("without remember me, username is not saved", async ({ page }) => {
+    await page.getByLabel("Username").fill(VALID_USER);
+    await page.getByLabel("Password", { exact: true }).fill(VALID_PASS);
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page).toHaveURL(/\/dashboard/);
+
+    await page.goto("/login");
+    await expect(page.getByLabel("Username")).toHaveValue("");
   });
 });
